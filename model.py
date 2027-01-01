@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import ExtraTreesClassifier
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
@@ -57,7 +57,7 @@ def predict_hidden_states(features, grown, states):
     scores = np.zeros(grown.shape)
     common = np.zeros(grown.shape)
     for train, test in GroupKFold(8).split(features, grown, states):
-        model = ExtraTreesClassifier(400, min_samples_leaf=3, random_state=0, n_jobs=-1)
+        model = RandomForestClassifier(400, min_samples_leaf=3, random_state=0, n_jobs=-1)
         model.fit(features[train], grown[train])
         scores[test] = np.column_stack(
             [p[:, 1] if p.shape[1] == 2 else np.zeros(len(test)) for p in model.predict_proba(features[test])])

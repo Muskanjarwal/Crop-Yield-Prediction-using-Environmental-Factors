@@ -14,21 +14,21 @@ Share of each model's top 3 crops that are really grown in the district, using t
 |---|---|
 | First version's dataset | 35.4% |
 | Guessing India's most common crops | 59.2% |
-| **New model** | **68.4%** |
+| **New model** | **67.9%** |
 
 With all 38 crops:
 
 | | New model | Guessing |
 |---|---|---|
-| Top 3 crops really grown there | **80.6%** | 67.3% |
-| District's main crop is in the top 5 | **87.4%** | 76.8% |
+| Top 3 crops really grown there | **80.1%** | 67.3% |
+| District's main crop is in the top 5 | **87.6%** | 76.8% |
 
 Every score comes from a model that never saw that district's state. Neighbouring districts are alike, so a random split would look better than it should.
 
 ## How it works
 
 1. `prepare.py` combines five years of crop area for each district with 14 climate features.
-2. `model.py` trains an Extra Trees model to predict which crops a climate supports, then tests it on hidden states.
+2. `model.py` trains a Random Forest model to predict which crops a climate supports, then tests it on hidden states.
 3. A crop is suggested if the model scores it well, it covers under 1% of the district's crop area, and at least 5 of the 15 districts with the closest climate in other states grow it.
 4. Results are saved to `site/data.json`, so the website needs no server.
 
