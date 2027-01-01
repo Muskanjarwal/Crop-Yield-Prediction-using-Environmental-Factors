@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Find crops that suit your field from weather and soil values, with or without a lab soil test." />
+    <title>SmartCrop</title>
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Hanken+Grotesk:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="brand">SmartCrop</p>
+        <h1>Which crops suit your field?</h1>
+        <p class="intro">Set your weather and soil values to see up to three matching crops and why they fit. No lab soil test needed.</p>
+      </div>
+      <div class="scene" aria-hidden="true">
+        <div class="sun"></div>
+        <div class="cloud"></div>
+        <div class="rain"></div>
+        <div class="block">
+          <div class="face top"></div>
+          <div class="face left"></div>
+          <div class="face right"></div>
+          <div class="plants"></div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <form>
+        <div class="examples">
+          <span>Try an example</span>
+          <button type="button" data-example="wet">Wet and humid</button>
+          <button type="button" data-example="dry">Cool and dry</button>
+          <button type="button" data-example="impossible">Unrealistic field</button>
+        </div>
+        <fieldset id="field"><legend>Weather and soil pH</legend></fieldset>
+        <label class="switch"><input type="checkbox" id="has-test" /> I have a lab soil test</label>
+        <fieldset id="soil" hidden><legend>Soil test results</legend></fieldset>
+      </form>
+
+      <section aria-live="polite">
+        <h2>Matching crops</h2>
+        <p id="warning" role="status" hidden></p>
+        <ol id="results"></ol>
+        <p class="key"><span><i class="band"></i> usual range for the crop</span><span><i class="dot"></i> your field</span></p>
+      </section>
+    </main>
+
+    <footer>
+      <p>Based on 2,200 samples covering 22 crops. In testing, the right crop was in the top three 98.9% of the time without a soil test. This is a learning project on very clean data, so check with a local agriculture expert before planting.</p>
+      <p>Built by Muskan Jarwal with Python and scikit-learn</p>
+    </footer>
+  </body>
+</html>
