@@ -1,88 +1,148 @@
-"""Trains the crop model, measures it, and writes site/model.json for the website.
+"""Learns which crops suit a climate from what Indian districts really grow.
 
-Run: python model.py
+Run: python model.py            (prints the test results and writes site/data.json)
 
-The model is Gaussian Naive Bayes: for each crop it stores the average and spread of each
-condition. It also assumes every reading may be off by 10%, which makes it far more reliable
-when measurements are not perfect.
+The test hides whole states. Neighbouring districts are alike, so testing on random districts
+would make the model look better than it is.
 """
 import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import StratifiedKFold
+from sklearn.ensemble import ExtraTreesClassifier
+from sklearn.model_selection import GroupKFold
+from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).parent
-SOIL_TEST = ["N", "P", "K"]
-MARGIN = 0.10
+GROWN = 0.01  # a crop counts as grown if it covers at least 1% of the district's crop area
+MIN_DISTRICTS = 20  # crops grown in fewer districts have too few examples to learn from
+SIMILAR = 15
+MIN_SCORE = 0.4  # lowest model score for suggesting a crop
+MIN_GROWERS = 5  # and at least this many of the 15 similar districts must grow it
+# Dry districts grow these only with heavy irrigation, which the model cannot see.
+THIRSTY = ["Rice", "Sugarcane", "Banana", "Jute"]
+THIRSTY_RAIN = 800  # mm a year
+
+NAMES = {
+    "Arhar/Tur": "Pigeon pea (tur)", "Bajra": "Pearl millet (bajra)", "Cashewnut": "Cashew",
+    "Cotton(Lint)": "Cotton", "Cowpea(Lobia)": "Cowpea (lobia)", "Dry Chillies": "Chilli",
+    "Gram": "Chickpea (gram)", "Guar Seed": "Guar", "Horse-Gram": "Horse gram",
+    "Jowar": "Sorghum (jowar)", "Khesari": "Grass pea (khesari)", "Masoor": "Lentil (masoor)",
+    "Moong(Green Gram)": "Green gram (moong)", "Moth": "Moth bean", "Niger Seed": "Niger seed",
+    "Peas & Beans (Pulses)": "Peas and beans", "Ragi": "Finger millet (ragi)",
+    "Rapeseed &Mustard": "Mustard and rapeseed", "Sesamum": "Sesame", "Small Millets": "Small millets",
+    "Soyabean": "Soybean", "Tapioca": "Cassava (tapioca)", "Urad": "Black gram (urad)",
+    "Castor Seed": "Castor", "Mesta": "Mesta (kenaf)",
+}
+SEASONS = {"Autumn": "Kharif", "Winter": "Rabi"}  # older names some states still use
 
 
 def load():
-    data = pd.read_csv(ROOT / "Agri.csv")
-    return data.drop(columns="label"), data["label"].to_numpy()
+    climate = pd.read_csv(ROOT / "data" / "climate.csv")
+    crops = pd.read_csv(ROOT / "data" / "crops.csv")
+    area = crops.groupby(["state", "district", "crop"]).area.sum().unstack(fill_value=0)
+    share = area.div(area.sum(axis=1), axis=0)
+    climate = climate.set_index(["state", "district"])
+    climate = climate.loc[climate.index.intersection(share.index)]
+    share = share.loc[climate.index]
+    grown = share >= GROWN
+    grown = grown.loc[:, grown.sum() >= MIN_DISTRICTS]
+    has_crop = grown.any(axis=1)
+    return climate[has_crop], share[has_crop], grown[has_crop], crops
 
 
-def train(X, y, margin=MARGIN):
-    """Returns (crops, mean, sd), where mean and sd have one row per crop."""
-    values = X.to_numpy(float)
-    crops = np.unique(y)
-    mean = np.array([values[y == crop].mean(0) for crop in crops])
-    variance = np.array([values[y == crop].var(0) for crop in crops])
-    return crops, mean, np.sqrt(variance + (margin * mean) ** 2 + 1e-9 * values.var(0))
+def predict_hidden_states(features, grown, states):
+    """Scores every district with a model that never saw that district's state."""
+    scores = np.zeros(grown.shape)
+    common = np.zeros(grown.shape)
+    for train, test in GroupKFold(8).split(features, grown, states):
+        model = ExtraTreesClassifier(400, min_samples_leaf=3, random_state=0, n_jobs=-1)
+        model.fit(features[train], grown[train])
+        scores[test] = np.column_stack(
+            [p[:, 1] if p.shape[1] == 2 else np.zeros(len(test)) for p in model.predict_proba(features[test])])
+        common[test] = grown[train].mean(axis=0)
+    return scores, common
 
 
-def rank(model, values):
-    """Crop indexes for each row, best first."""
-    _, mean, sd = model
-    z = (np.asarray(values, float)[:, None] - mean) / sd
-    return np.argsort((0.5 * z**2 + np.log(sd)).sum(2), axis=1, kind="stable")
-
-
-def evaluate(X, y, error=0.0, margin=MARGIN):
-    """5-fold cross-validated top-1 and top-3 accuracy, with optional random reading errors."""
-    rng = np.random.default_rng(0)
-    first = top3 = 0
-    for fit, test in StratifiedKFold(5, shuffle=True, random_state=0).split(X, y):
-        model = train(X.iloc[fit], y[fit], margin)
-        values = X.iloc[test].to_numpy(float)
-        best = model[0][rank(model, values * (1 + rng.normal(0, error, values.shape)))]
-        first += (best[:, 0] == y[test]).sum()
-        top3 += (best[:, :3] == y[test][:, None]).any(1).sum()
-    return round(first / len(y), 4), round(top3 / len(y), 4)
-
-
-def export(X, y):
-    crops, mean, sd = train(X, y)
-    groups = X.groupby(y)
+def measure(scores, grown, main_crop):
+    best = np.argsort(-scores, axis=1)
     return {
-        "features": list(X.columns),
-        "crops": list(crops),
-        "mean": mean.round(5).tolist(),
-        "sd": sd.round(5).tolist(),
-        "low": groups.quantile(0.05).round(2).to_numpy().tolist(),
-        "high": groups.quantile(0.95).round(2).to_numpy().tolist(),
-        "min": X.min().round(2).tolist(),
-        "max": X.max().round(2).tolist(),
+        "top3_grown": round(float(np.take_along_axis(grown, best[:, :3], 1).mean()), 3),
+        "main_crop_in_top5": round(float((best[:, :5] == main_crop[:, None]).any(axis=1).mean()), 3),
     }
 
 
-def main():
-    X, y = load()
-    print(f"{'Inputs':<22}{'Reading error':<15}{'First choice':<14}Top 3")
-    for name, columns in {"With soil test": X, "Without soil test": X.drop(columns=SOIL_TEST)}.items():
-        for error in (0.0, 0.1):
-            first, top3 = evaluate(columns, y, error)
-            print(f"{name:<22}{error:<15.0%}{first:<14.1%}{top3:.1%}")
-    first, top3 = evaluate(X, y, 0.1, margin=0)
-    print(f"{'  no 10% margin':<22}{0.1:<15.0%}{first:<14.1%}{top3:.1%}")
+def similar_districts(features, states):
+    """The districts in other states whose climate is closest."""
+    z = StandardScaler().fit_transform(features)
+    distance = np.linalg.norm(z[:, None] - z[None], axis=2)
+    distance[states[:, None] == states[None]] = np.inf
+    return np.argsort(distance, axis=1)[:, :SIMILAR]
 
-    (ROOT / "site" / "model.json").write_text(json.dumps(export(X, y)))
-    model = train(X, y)
-    sample = X.sample(60, random_state=1)
-    best = model[0][rank(model, sample)][:, :3]
-    (ROOT / "tests" / "expected.json").write_text(
-        json.dumps([{"values": v, "top3": b} for v, b in zip(sample.to_numpy().tolist(), best.tolist())]))
+
+def export(climate, share, grown, crops, scores, metrics):
+    names = list(share.columns)
+    column = {crop: i for i, crop in enumerate(names)}
+    model_crops = [column[c] for c in grown.columns]
+    by_season = crops.assign(season=crops.season.replace(SEASONS)).groupby(
+        ["state", "district", "crop", "season"]).area.sum()
+    season = by_season.reset_index().sort_values("area").drop_duplicates(
+        ["state", "district", "crop"], keep="last").set_index(["state", "district", "crop"]).season
+    totals = crops.groupby(["state", "district", "crop"])[["tonnes", "tonnes_area"]].sum()
+    yields = (totals.tonnes / totals.tonnes_area.where(totals.tonnes_area > 0)).unstack()
+    yields = yields.reindex(index=climate.index, columns=names).where(share >= GROWN)
+    shares, grown_all, yield_values = share.to_numpy(), (share >= GROWN).to_numpy(), yields.to_numpy()
+
+    def rounded(value):
+        return None if np.isnan(value) or value == 0 else round(float(value), 2)
+
+    def median(values):
+        values = values[~np.isnan(values)]
+        return rounded(np.median(values)) if len(values) else None
+
+    states = climate.index.get_level_values(0).to_numpy()
+    similar = similar_districts(climate.drop(columns=["lat", "lon"]).to_numpy(), states)
+    districts = []
+    for i, (state, district) in enumerate(climate.index):
+        row = climate.iloc[i]
+        local = [[int(c), round(100 * shares[i, c], 1), season[(state, district, names[c])],
+                  rounded(yield_values[i, c])]
+                 for c in np.argsort(-shares[i])[:6] if grown_all[i, c]]
+        rain = row.rain_monsoon + row.rain_after_monsoon + row.rain_dry_months
+        ideas = []
+        for j in np.argsort(-scores[i]):
+            c = model_crops[j]
+            growers = [int(s) for s in similar[i] if grown_all[s, c]]
+            too_dry = names[c] in THIRSTY and rain < THIRSTY_RAIN
+            if (scores[i, j] >= MIN_SCORE and not grown_all[i, c]
+                    and len(growers) >= MIN_GROWERS and not too_dry):
+                ideas.append([c, len(growers), growers[:3], median(yield_values[growers, c])])
+        districts.append({
+            "state": state, "name": district, "lat": row.lat, "lon": row.lon,
+            "temp": round(row.temp_year, 1), "rain": round(rain),
+            "humidity": round(row.humidity_monsoon), "crops": local, "ideas": ideas[:4],
+        })
+    return {"metrics": metrics, "similar": SIMILAR, "crops": [NAMES.get(n, n) for n in names],
+            "typicalYield": [median(yield_values[:, c]) for c in range(len(names))], "districts": districts}
+
+
+def main():
+    climate, share, grown, crops = load()
+    features = climate.drop(columns=["lat", "lon"]).to_numpy()
+    states = climate.index.get_level_values(0).to_numpy()
+    actual = grown.to_numpy()
+    main_crop = share[grown.columns].to_numpy().argmax(axis=1)
+    scores, common = predict_hidden_states(features, actual, states)
+    metrics = {"districts": len(climate), "states": len(set(states)), "crops": len(grown.columns),
+               "model": measure(scores, actual, main_crop), "common": measure(common, actual, main_crop)}
+    data = export(climate, share, grown, crops, scores, metrics)
+    (ROOT / "site" / "data.json").write_text(json.dumps(data, separators=(",", ":")))
+
+    print(json.dumps(metrics, indent=2))
+    suggested = scores >= MIN_SCORE
+    print(f"Crops scoring {MIN_SCORE} or more that are really grown: {actual[suggested].mean():.1%}")
+    print("Districts with at least one new crop idea:", sum(bool(d["ideas"]) for d in data["districts"]))
 
 
 if __name__ == "__main__":

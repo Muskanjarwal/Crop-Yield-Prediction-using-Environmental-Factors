@@ -1,28 +1,7 @@
-import { recommend } from "./predict.js";
-
-const model = await (await fetch("model.json")).json();
-
-// Same order as model.features
-const FIELDS = [
-  { id: "N", label: "Nitrogen", unit: "", max: 200, step: 1, soil: true },
-  { id: "P", label: "Phosphorus", unit: "", max: 200, step: 1, soil: true },
-  { id: "K", label: "Potassium", unit: "", max: 250, step: 1, soil: true },
-  { id: "temperature", label: "Temperature", unit: " °C", max: 50, step: 0.5 },
-  { id: "humidity", label: "Humidity", unit: "%", max: 100, step: 1 },
-  { id: "ph", label: "Soil pH", unit: "", max: 14, step: 0.1 },
-  { id: "rainfall", label: "Rainfall", unit: " mm", max: 1000, step: 5 },
-];
-const EXAMPLES = {
-  wet: [80, 48, 40, 23.5, 82, 6.4, 235],
-  dry: [40, 68, 80, 19, 17, 7.3, 80],
-  impossible: [0, 0, 0, 5, 10, 9.5, 1000],
-};
-const NAMES = {
-  blackgram: "Black gram", kidneybeans: "Kidney beans", mothbeans: "Moth beans",
-  mungbean: "Mung beans", pigeonpeas: "Pigeon peas",
-};
-const nameOf = (crop) => NAMES[crop] ?? crop[0].toUpperCase() + crop.slice(1);
+const data = await (await fetch("data.json")).json();
+const { districts, crops, metrics } = data;
 const $ = (selector) => document.querySelector(selector);
+const percent = (value) => `${Math.round(value * 100)}%`;
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -31,106 +10,131 @@ function make(tag, className, text) {
   return element;
 }
 
-const values = [...EXAMPLES.wet];
-const controls = FIELDS.map((field, i) => {
-  const row = make("div", "control");
-  const label = make("label", "", field.label);
-  const number = make("input");
-  const slider = make("input");
-  label.htmlFor = number.id = `value-${field.id}`;
-  number.type = "number";
-  slider.type = "range";
-  slider.setAttribute("aria-label", `${field.label} slider`);
-  for (const input of [number, slider]) {
-    Object.assign(input, { min: 0, max: field.max, step: field.step });
-    input.addEventListener("input", () => {
-      if (input.value === "") return;
-      values[i] = Math.min(field.max, Math.max(0, Number(input.value)));
-      (input === number ? slider : number).value = values[i];
-      render();
-    });
-  }
-  number.step = "any";
-  number.addEventListener("change", () => (number.value = values[i]));
-  const box = make("span", "box");
-  box.append(number, make("span", "", field.unit.trim()));
-  row.append(label, box, slider);
-  $(field.soil ? "#soil" : "#field").append(row);
-  return { number, slider };
-});
-
-function setValues(next) {
-  next.forEach((value, i) => {
-    values[i] = value;
-    controls[i].number.value = controls[i].slider.value = value;
-  });
-  render();
+function fill(select, options) {
+  select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
 }
 
-function cropCard(match, place) {
-  const item = make("li", place === 0 ? "best" : "");
-  const head = make("div", "head");
-  head.append(make("h3", "", nameOf(match.crop)));
-  head.append(make("span", "", `${match.checks.filter((k) => k.status === "suits").length} of ${match.checks.length} in the usual range`));
-  const list = make("ul");
-  for (const { feature: i, status } of match.checks) {
-    const field = FIELDS[i];
-    const low = model.low[match.index][i];
-    const high = model.high[match.index][i];
-    // Scale each bar to the data, so the crop's range is easy to see.
-    const span = model.max[i] * 1.05;
-    const percent = (v) => Math.min(100, (v / span) * 100);
-    const row = make("li", status);
-    const bar = make("span", "bar");
-    const band = make("i", "band");
-    band.style.left = `${percent(low)}%`;
-    band.style.width = `${Math.max(2, percent(high) - percent(low))}%`;
-    const dot = make("i", "dot");
-    dot.style.left = `${percent(values[i])}%`;
-    bar.append(band, dot);
-    const digits = field.id === "ph" ? 1 : 0;
-    const range = `${low.toFixed(digits)} to ${high.toFixed(digits)}${field.unit}`;
-    const side = values[i] < low ? "low" : "high";
-    const note = { suits: `suits ${range}`, close: `slightly ${side}, ${range}`, off: `too ${side}, ${range}` };
-    row.append(make("span", "", field.label), bar,
-      make("span", "note", note[status]));
-    list.append(row);
-  }
-  item.append(head, list);
+let current = 0;
+let shownCrop = 0;
+
+// --- Map: district centres, drawn in proportion (1 degree of longitude is shorter than latitude) ---
+const SHRINK = Math.cos((22 * Math.PI) / 180);
+const x = (d) => (d.lon - 68) * SHRINK * 10 + 8;
+const y = (d) => (37 - d.lat) * 10 + 8;
+const SVG = "http://www.w3.org/2000/svg";
+$("#map").setAttribute("viewBox", "0 0 290 320");
+const dots = districts.map((d, i) => {
+  const dot = document.createElementNS(SVG, "circle");
+  dot.setAttribute("cx", x(d));
+  dot.setAttribute("cy", y(d));
+  dot.setAttribute("r", 3);
+  const title = document.createElementNS(SVG, "title");
+  title.textContent = `${d.name}, ${d.state}`;
+  dot.append(title);
+  dot.addEventListener("click", () => choose(i));
+  $("#map").append(dot);
+  return dot;
+});
+
+function drawMap() {
+  $("#map-title").textContent = `Where ${crops[shownCrop]} is a main crop`;
+  $("#crop").value = shownCrop;
+  dots.forEach((dot, i) => {
+    const grows = districts[i].crops.some(([crop]) => crop === shownCrop);
+    dot.setAttribute("class", `${grows ? "grows" : ""} ${i === current ? "here" : ""}`);
+    dot.setAttribute("r", i === current ? 6 : 3);
+  });
+  $("#map").append(dots[current]); // keep the chosen district on top
+}
+
+function cropButton(crop) {
+  const button = make("button", "", crops[crop]);
+  button.type = "button";
+  button.title = "Show on the map";
+  button.addEventListener("click", () => {
+    shownCrop = crop;
+    drawMap();
+  });
+  return button;
+}
+
+// --- District report ---
+function ideaCard([crop, count, examples, typical]) {
+  const item = make("li");
+  item.append(cropButton(crop));
+  item.append(make("p", "", `Grown in ${count} of the ${data.similar} districts with the closest climate in other states, such as ${examples
+    .map((e) => districts[e].name).join(", ")}.`));
+  if (typical) item.append(make("p", "yield", `Typical yield there: ${typical} t/ha`));
   return item;
 }
 
-function drawScene() {
-  const [, , , temperature, humidity, ph, rainfall] = values;
-  const scene = $(".scene").style;
-  scene.setProperty("--heat", Math.min(1, temperature / 40));
-  scene.setProperty("--cloud", humidity / 100);
-  scene.setProperty("--rain", Math.min(1, rainfall / 250));
-  scene.setProperty("--ph", Math.min(1, Math.max(0, (ph - 4) / 5)));
+function localRow([crop, share, season, harvest], largest) {
+  const item = make("li");
+  const bar = make("span", "bar");
+  bar.append(make("i"));
+  bar.firstChild.style.width = `${(share / largest) * 100}%`;
+  const facts = [season === "Whole Year" ? "All year" : season];
+  if (harvest) {
+    const usual = data.typicalYield[crop];
+    const ratio = harvest / usual;
+    const compared = ratio > 1.1 ? "above" : ratio < 0.9 ? "below" : "close to";
+    facts.push(`${harvest} t/ha, ${compared} the typical ${usual}`);
+  }
+  item.append(cropButton(crop), make("span", "share", `${share}%`), bar, make("span", "note", facts.join(" · ")));
+  return item;
 }
 
 function render() {
-  const hasTest = $("#has-test").checked;
-  $("#soil").hidden = !hasTest;
-  const result = recommend(model, values.map((v, i) => (FIELDS[i].soil && !hasTest ? null : v)));
-  const warning = $("#warning");
-  warning.hidden = result.reliable;
-  if (!result.reliable) {
-    const names = result.outside.map((i) => FIELDS[i].label.toLowerCase()).join(", ");
-    warning.textContent = names
-      ? `There is no reliable match. These values are outside anything in the data: ${names}.`
-      : "There is no reliable match. None of the 22 crops suits this combination of values.";
-  }
-  $(".key").hidden = !result.reliable;
-  const shown = result.reliable ? result.top.filter((match) => match.suitable) : [];
-  $("#results").replaceChildren(...shown.map(cropCard));
-  drawScene();
+  const d = districts[current];
+  $("#place").textContent = `${d.name}, ${d.state}`;
+  $("#climate").textContent = `Average ${d.temp}°C · ${d.rain.toLocaleString("en-IN")} mm of rain a year · ${d.humidity}% humidity in the monsoon`;
+  $("#ideas").replaceChildren(...d.ideas.map(ideaCard));
+  $("#ideas-note").textContent = d.ideas.length
+    ? "These cover less than 1% of the crop area here, but the climate looks right for them."
+    : "No strong suggestion. The crops that suit this climate are already grown here, or too few similar districts exist.";
+  $("#local").replaceChildren(...d.crops.map((row) => localRow(row, d.crops[0][1])));
+  const scene = $(".scene").style;
+  scene.setProperty("--heat", Math.min(1, Math.max(0, d.temp / 30)));
+  scene.setProperty("--cloud", d.humidity / 100);
+  scene.setProperty("--rain", Math.min(1, 0.15 + d.rain / 2000));
+  scene.setProperty("--dry", Math.max(0, 1 - d.rain / 1000));
+  drawMap();
 }
+
+function choose(index) {
+  current = index;
+  const d = districts[index];
+  $("#state").value = d.state;
+  fill($("#district"), inState(d.state));
+  $("#district").value = index;
+  shownCrop = (d.ideas[0] ?? d.crops[0])[0];
+  history.replaceState(null, "", `#${encodeURIComponent(`${d.state}/${d.name}`)}`);
+  render();
+}
+
+const inState = (state) =>
+  districts.map((d, i) => [i, d.name, d.state]).filter((d) => d[2] === state)
+    .sort((a, b) => a[1].localeCompare(b[1]));
+const find = (state, name) => districts.findIndex((d) => d.state === state && d.name === name);
+
+fill($("#state"), [...new Set(districts.map((d) => d.state))].sort().map((s) => [s, s]));
+const mapped = new Set(districts.flatMap((d) => d.crops.map(([crop]) => crop)));
+fill($("#crop"), [...mapped].map((c) => [c, crops[c]]).sort((a, b) => a[1].localeCompare(b[1])));
+$("#state").addEventListener("change", (e) => choose(Number(inState(e.target.value)[0][0])));
+$("#district").addEventListener("change", (e) => choose(Number(e.target.value)));
+$("#crop").addEventListener("change", (e) => {
+  shownCrop = Number(e.target.value);
+  drawMap();
+});
+$("form").addEventListener("submit", (e) => e.preventDefault());
 
 for (let i = 0; i < 16; i++) $(".plants").append(make("i"));
 for (let i = 0; i < 14; i++) $(".rain").append(make("i"));
-for (const button of document.querySelectorAll("[data-example]"))
-  button.addEventListener("click", () => setValues(EXAMPLES[button.dataset.example]));
-$("#has-test").addEventListener("change", render);
-$("form").addEventListener("submit", (event) => event.preventDefault());
-setValues(EXAMPLES.wet);
+$("#accuracy").textContent =
+  `How good is it? We hid whole states and asked the model what grows there. ${percent(metrics.model.top3_grown)} of its top three crops were really grown, compared with ${percent(metrics.common.top3_grown)} when just guessing India's most common crops. Tested on ${metrics.districts} districts and ${metrics.crops} crops.`;
+
+let linked = -1;
+try {
+  linked = find(...decodeURIComponent(location.hash.slice(1)).split("/"));
+} catch { /* a broken link just opens the default district */ }
+choose(linked >= 0 ? linked : Math.max(0, find("Maharashtra", "Yavatmal")));

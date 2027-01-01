@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Find crops that suit your field from weather and soil values, with or without a lab soil test." />
+    <meta name="description" content="See what grows in any Indian district and which new crops suit its climate, based on government crop records and NASA climate data." />
     <title>SmartCrop</title>
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,8 +16,12 @@
     <header>
       <div>
         <p class="brand">SmartCrop</p>
-        <h1>Which crops suit your field?</h1>
-        <p class="intro">Set your weather and soil values to see up to three matching crops and why they fit. No lab soil test needed.</p>
+        <h1>What else could your district grow?</h1>
+        <p class="intro">Pick a district in India to see its main crops, and new ones already grown in places with a similar climate.</p>
+        <form>
+          <label>State <select id="state"></select></label>
+          <label>District <select id="district"></select></label>
+        </form>
       </div>
       <div class="scene" aria-hidden="true">
         <div class="sun"></div>
@@ -33,29 +37,34 @@
     </header>
 
     <main>
-      <form>
-        <div class="examples">
-          <span>Try an example</span>
-          <button type="button" data-example="wet">Wet and humid</button>
-          <button type="button" data-example="dry">Cool and dry</button>
-          <button type="button" data-example="impossible">Unrealistic field</button>
-        </div>
-        <fieldset id="field"><legend>Weather and soil pH</legend></fieldset>
-        <label class="switch"><input type="checkbox" id="has-test" /> I have a lab soil test</label>
-        <fieldset id="soil" hidden><legend>Soil test results</legend></fieldset>
-      </form>
+      <div aria-live="polite">
+        <h2 id="place"></h2>
+        <p id="climate"></p>
+        <section class="ideas">
+          <h3>New crops to consider</h3>
+          <p class="note" id="ideas-note"></p>
+          <ol id="ideas"></ol>
+        </section>
+        <section>
+          <h3>Grown here now</h3>
+          <p class="note">Share of the district's recorded crop area, 2018 to 2023</p>
+          <ul id="local"></ul>
+        </section>
+      </div>
 
-      <section aria-live="polite">
-        <h2>Matching crops</h2>
-        <p id="warning" role="status" hidden></p>
-        <ol id="results"></ol>
-        <p class="key"><span><i class="band"></i> usual range for the crop</span><span><i class="dot"></i> your field</span></p>
-      </section>
+      <aside>
+        <h3 id="map-title"></h3>
+        <svg id="map" role="img" aria-labelledby="map-title"></svg>
+        <label>Show a crop on the map <select id="crop"></select></label>
+        <p class="note">Each dot is a district. Select one to open it.</p>
+      </aside>
     </main>
 
     <footer>
-      <p>Based on 2,200 samples covering 22 crops. In testing, the right crop was in the top three 98.9% of the time without a soil test. This is a learning project on very clean data, so check with a local agriculture expert before planting.</p>
-      <p>Built by Muskan Jarwal with Python and scikit-learn</p>
+      <p id="accuracy"></p>
+      <p>Suggestions use climate only. They do not know your soil, water supply, prices or pests, so ask your local Krishi Vigyan Kendra before planting.</p>
+      <p>Crop data: Directorate of Economics and Statistics, through <a href="https://ckandev.indiadataportal.com/dataset/area-production-yield-apy">India Data Portal</a> (ODC-BY). Climate data: <a href="https://power.larc.nasa.gov/">NASA POWER</a>, 2001 to 2025 averages.</p>
+      <p>Built by Muskan Jarwal</p>
     </footer>
   </body>
 </html>
