@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Enter soil nutrients, pH and weather to see matching crops. A demo built on a practice dataset." />
+    <title>Soil test | SmartCrop</title>
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Hanken+Grotesk:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="soil.css" />
+    <script type="module" src="soil.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="bar-top">
+          <p class="brand">SmartCrop</p>
+          <nav>
+            <a href="./">By district</a>
+            <a href="soil.html" aria-current="page">By soil test</a>
+          </nav>
+        </div>
+        <h1>Have a soil test?</h1>
+        <p class="intro">Enter your soil nutrients, pH and weather to see up to three matching crops and why they fit.</p>
+        <p class="note">This is a demo built on a practice dataset, so do not use it alone to choose a crop.</p>
+      </div>
+      <div class="scene" aria-hidden="true">
+        <div class="sun"></div>
+        <div class="cloud"></div>
+        <div class="rain"></div>
+        <div class="block">
+          <div class="face top"></div>
+          <div class="face left"></div>
+          <div class="face right"></div>
+          <div class="plants"></div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <form>
+        <div class="examples">
+          <span>Try an example</span>
+          <button type="button" data-example="wet">Wet and humid</button>
+          <button type="button" data-example="dry">Cool and dry</button>
+          <button type="button" data-example="nitrogen">High nitrogen</button>
+          <button type="button" data-example="impossible">Unrealistic field</button>
+        </div>
+        <fieldset id="soil"><legend>Soil test</legend></fieldset>
+        <fieldset id="weather"><legend>Weather</legend></fieldset>
+      </form>
+
+      <section aria-live="polite">
+        <h2>Matching crops</h2>
+        <p id="warning" role="status" hidden></p>
+        <ol id="results"></ol>
+        <p class="key"><span><i class="band"></i> usual range for the crop</span><span><i class="dot"></i> your field</span></p>
+      </section>
+    </main>
+
+    <footer>
+      <p>This model learned from a practice dataset of 2,200 samples and 22 crops, not from real farm records. It picks the right crop 98.6% of the time on that dataset, but the dataset's weather values did not match real districts well.</p>
+      <p>The dataset does not say which units it uses for nitrogen, phosphorus and potassium, so numbers from a lab report may not be on the same scale. Ask your local Krishi Vigyan Kendra before planting.</p>
+      <p>For suggestions based on real crop records, <a href="./">search by district</a>.</p>
+      <p>Built by Muskan Jarwal</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,48 @@
+/* Only the soil test page. Loaded after style.css. */
+main { display: grid; grid-template-columns: 5fr 7fr; gap: 32px; align-items: start; }
+form { display: block; max-width: none; margin-top: 0; padding: 26px; border-radius: 18px; background: var(--paper); box-shadow: 0 8px 0 #c5d8be, 0 30px 50px #17301f1f; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.examples span { width: 100%; color: var(--soft); }
+main button { padding: 8px 14px; border: 1px solid #9db897; border-radius: 9px; background: #f4f9f1; color: inherit; font: 600 1rem/1.5 "Hanken Grotesk", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+main button:hover { background: #dfeeda; }
+fieldset { display: grid; gap: 18px; margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { margin-bottom: 14px; padding: 0; font: 700 1.2rem var(--display); }
+.control { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.control label { font-weight: 600; }
+.box { display: flex; align-items: center; gap: 6px; }
+.box span { min-width: 26px; color: var(--soft); }
+.box input { width: 84px; padding: 6px 8px; border: 1px solid #9db897; border-radius: 8px; color: inherit; background: #fff; font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+input[type=range] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--leaf); }
+#weather { margin-top: 28px; }
+section { margin-top: 0; }
+header { align-items: start; }
+.intro + .note { max-width: 50ch; margin-top: 14px; }
+
+h2 { margin-bottom: 16px; font: 700 1.9rem/1.1 var(--display); }
+#warning { margin-bottom: 16px; padding: 14px 18px; border-radius: 12px; background: #fde7df; color: #86260f; font-weight: 600; }
+#results { display: grid; gap: 14px; }
+#results > li { padding: 20px 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+#results > .best { border: 2px solid var(--leaf); box-shadow: 0 8px 0 var(--leaf); margin-bottom: 8px; }
+.head { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.head span { color: var(--soft); }
+h3 { font: 700 1.35rem/1.2 var(--display); }
+.best h3 { font-size: 2.1rem; }
+#results ul { display: grid; gap: 7px; margin-top: 0; }
+#results ul li { display: grid; grid-template-columns: 118px minmax(60px, 1fr) 212px; gap: 14px; align-items: center; font-size: .95rem; }
+.bar { position: relative; height: 10px; border-radius: 5px; background: #e5ece2; }
+.bar .band { position: absolute; height: 100%; border-radius: 5px; background: var(--band); }
+.bar .dot, .key .dot { position: absolute; top: 50%; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--ink); transform: translate(-50%, -50%); transition: left .2s; }
+.note { color: var(--soft); }
+.off .note { color: var(--red); font-weight: 600; }
+.off .bar .dot { background: var(--red); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 16px; color: var(--soft); font-size: .95rem; }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.key i { position: static; transform: none; }
+.key .band { width: 28px; height: 10px; border-radius: 5px; background: var(--band); }
+.key .dot { position: static; transform: none; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  #results ul { gap: 12px; }
+  #results ul li { grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .bar { grid-column: 1 / -1; grid-row: 2; }
+}

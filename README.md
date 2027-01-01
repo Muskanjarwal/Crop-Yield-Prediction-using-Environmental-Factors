@@ -32,13 +32,18 @@ Every score comes from a model that never saw that district's state. Neighbourin
 3. A crop is suggested if the model scores it well, it covers under 1% of the district's crop area, and at least 5 of the 15 districts with the closest climate in other states grow it.
 4. Results are saved to `site/data.json`, so the website needs no server.
 
+## Soil test page
+
+[This page](https://muskanjarwal.github.io/Crop-Yield-Prediction-using-Environmental-Factors/soil.html) suggests crops from nitrogen, phosphorus, potassium, pH and weather. It is a demo: the model (Gaussian Naive Bayes, `soil_model.py`) learned from the first version's practice dataset. In 5-fold cross-validation its first choice is right 98.6% of the time, or 96.0% when every reading has a random error of about 10%. Those scores are for the practice data, not real farms.
+
 ## Run it
 
 ```sh
 pip install -r requirements.txt
 python model.py                    # test the model and rebuild the website data
 python compare_first_version.py
-python -m pytest
+python soil_model.py               # rebuild the soil test model
+python -m pytest && node --test tests/soil.test.mjs
 python -m http.server -d site      # open http://localhost:8000
 ```
 
@@ -46,7 +51,7 @@ python -m http.server -d site      # open http://localhost:8000
 
 ## Limits
 
-- It uses climate only. It does not know soil, irrigation, prices or pests.
+- The district planner uses climate only. It does not know soil, irrigation, prices or pests.
 - "Grown there" is not proof that a crop is the best choice, and a suggestion is not proof that it will succeed.
 - Rice, sugarcane, banana and jute are never suggested where rainfall is under 800 mm, because those areas depend on irrigation.
 - 31 districts are missing, mostly new ones without a boundary in the source map.
