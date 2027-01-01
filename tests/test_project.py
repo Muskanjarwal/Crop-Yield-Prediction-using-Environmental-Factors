@@ -36,6 +36,8 @@ def test_dry_districts_are_not_told_to_plant_rice():
     for d in DATA["districts"]:
         if d["rain"] < model.THIRSTY_RAIN:
             assert rice not in [crop for crop, *_ in d["ideas"]]
+        else:
+            assert not d["tooThirsty"]
 
 
 def test_website_data_is_consistent():

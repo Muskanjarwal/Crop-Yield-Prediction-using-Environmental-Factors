@@ -31,9 +31,33 @@ const dots = districts.map((d, i) => {
   const title = document.createElementNS(SVG, "title");
   title.textContent = `${d.name}, ${d.state}`;
   dot.append(title);
+  dot.setAttribute("role", "button");
   dot.addEventListener("click", () => choose(i));
   $("#map").append(dot);
   return dot;
+});
+
+// Arrow keys move to the nearest district in that direction.
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+$("#map").addEventListener("keydown", (event) => {
+  const arrow = ARROWS[event.key];
+  if (!arrow) return;
+  event.preventDefault();
+  let nearest = -1;
+  let shortest = Infinity;
+  districts.forEach((d, i) => {
+    const across = x(d) - x(districts[current]);
+    const down = y(d) - y(districts[current]);
+    const ahead = across * arrow[0] + down * arrow[1];
+    const sideways = Math.abs(across * arrow[1]) + Math.abs(down * arrow[0]);
+    if (ahead > 0 && ahead >= sideways && ahead + sideways < shortest) {
+      shortest = ahead + sideways;
+      nearest = i;
+    }
+  });
+  if (nearest < 0) return;
+  choose(nearest);
+  dots[nearest].focus();
 });
 
 function drawMap() {
@@ -43,6 +67,7 @@ function drawMap() {
     const grows = districts[i].crops.some(([crop]) => crop === shownCrop);
     dot.setAttribute("class", `${grows ? "grows" : ""} ${i === current ? "here" : ""}`);
     dot.setAttribute("r", i === current ? 6 : 3);
+    dot.setAttribute("tabindex", i === current ? 0 : -1); // Tab stops once, not 707 times
   });
   $("#map").append(dots[current]); // keep the chosen district on top
 }
@@ -89,9 +114,13 @@ function render() {
   $("#place").textContent = `${d.name}, ${d.state}`;
   $("#climate").textContent = `Average ${d.temp}°C · ${d.rain.toLocaleString("en-IN")} mm of rain a year · ${d.humidity}% humidity in the monsoon`;
   $("#ideas").replaceChildren(...d.ideas.map(ideaCard));
-  $("#ideas-note").textContent = d.ideas.length
+  const thirsty = new Intl.ListFormat("en").format(d.tooThirsty.map((crop) => crops[crop]));
+  const notes = [d.ideas.length
     ? "These cover less than 1% of the crop area here, but the climate looks right for them."
-    : "No strong suggestion. The crops that suit this climate are already grown here, or too few similar districts exist.";
+    : "No strong suggestion for this district."];
+  if (thirsty) notes.push(`Left out because there is too little rain here without irrigation: ${thirsty}.`);
+  else if (!d.ideas.length) notes.push("The crops that suit this climate are already grown here, or too few similar districts grow them.");
+  $("#ideas-note").textContent = notes.join(" ");
   $("#local").replaceChildren(...d.crops.map((row) => localRow(row, d.crops[0][1])));
   const scene = $(".scene").style;
   scene.setProperty("--heat", Math.min(1, Math.max(0, d.temp / 30)));

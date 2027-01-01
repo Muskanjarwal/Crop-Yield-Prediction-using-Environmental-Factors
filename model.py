@@ -110,18 +110,20 @@ def export(climate, share, grown, crops, scores, metrics):
                   rounded(yield_values[i, c])]
                  for c in np.argsort(-shares[i])[:6] if grown_all[i, c]]
         rain = row.rain_monsoon + row.rain_after_monsoon + row.rain_dry_months
-        ideas = []
+        ideas, too_thirsty = [], []
         for j in np.argsort(-scores[i]):
             c = model_crops[j]
             growers = [int(s) for s in similar[i] if grown_all[s, c]]
-            too_dry = names[c] in THIRSTY and rain < THIRSTY_RAIN
-            if (scores[i, j] >= MIN_SCORE and not grown_all[i, c]
-                    and len(growers) >= MIN_GROWERS and not too_dry):
+            if scores[i, j] < MIN_SCORE or grown_all[i, c] or len(growers) < MIN_GROWERS:
+                continue
+            if names[c] in THIRSTY and rain < THIRSTY_RAIN:
+                too_thirsty.append(c)
+            else:
                 ideas.append([c, len(growers), growers[:3], median(yield_values[growers, c])])
         districts.append({
             "state": state, "name": district, "lat": row.lat, "lon": row.lon,
             "temp": round(row.temp_year, 1), "rain": round(rain),
-            "humidity": round(row.humidity_monsoon), "crops": local, "ideas": ideas[:4],
+            "humidity": round(row.humidity_monsoon), "crops": local, "ideas": ideas[:4], "tooThirsty": too_thirsty,
         })
     return {"metrics": metrics, "similar": SIMILAR, "crops": [NAMES.get(n, n) for n in names],
             "typicalYield": [median(yield_values[:, c]) for c in range(len(names))], "districts": districts}
